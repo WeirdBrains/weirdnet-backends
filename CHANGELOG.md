@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.11] - 2026-11-28
+
 ### Added
 
 - Placement-lease fencing on the model node: `fence::Fence`, `FenceGuard` and `FenceRefusal`, with saved bytes interchangeable with `weirdnet_sync::FenceGuard`.
