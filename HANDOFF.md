@@ -2,6 +2,18 @@
 
 Running log for [weirdnet-backends](https://github.com/WeirdBrains/weirdnet-backends), newest first. Shared rules: the collective `AGENTS.md` and this repo's [AGENTS.md](AGENTS.md).
 
+## 2026-11-28: released 0.4.11 (placement-lease fencing)
+
+What changed: the 0.4.11 notes in [CHANGELOG.md](CHANGELOG.md) cut down to summary-level bullets (branch `release-notes-0.4.11`, commit [`0688fc1`](https://github.com/WeirdBrains/weirdnet-backends/commit/0688fc1f78c5f5197f2fe91e5d3268f87ed10232), merged with `--no-ff` in [`10fb21d`](https://github.com/WeirdBrains/weirdnet-backends/commit/10fb21dec1197e63ef1193689e71c7da9f26f36a), CI green), then `scripts/weirdnet_release.py cut --patch` from `10fb21d`. Release commit [`49c9be2`](https://github.com/WeirdBrains/weirdnet-backends/commit/49c9be2671d6bd2c85915f35ee9c6392793f8b9b) (CI green), tag [`v0.4.11`](https://github.com/WeirdBrains/weirdnet-backends/tree/v0.4.11), published by the same run on [crates.io](https://crates.io/crates/weirdnet-backends/0.4.11) ([docs.rs](https://docs.rs/weirdnet-backends/0.4.11)), and a [GitHub release](https://github.com/WeirdBrains/weirdnet-backends/releases/tag/v0.4.11) with the changelog notes (the first GitHub release for this crate; earlier versions have tags only). The site's [backends page](https://net.weirdbrains.com/crates/backends) shows 0.4.11.
+
+Release basis: additive 0.4.x patch release for [Ymir](https://github.com/WeirdBrains/ymir) M6 (`cargo semver-checks` against 0.4.10: no semver update required, from the entry below).
+
+Checks run: the release script's checks (fmt, clippy all features, test all features, doc with `-D warnings`), CI on the release commit, `cargo publish` verification.
+
+Not tested: as below.
+
+What's left and next: Ymir sends `load_fenced`/`unload_fenced` from the `ymir.scheduler` lease holder and serves with `with_fence_file` (Ymir branch `m6-node-fencing`).
+
 ## 2026-11-27: placement-lease fencing on the model node (for 0.4.11)
 
 What changed: model-node fencing for [Ymir](https://github.com/WeirdBrains/ymir) M6 placement, requested by Ymir's team. Additive on 0.4.x.
