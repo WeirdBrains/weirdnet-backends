@@ -4,9 +4,13 @@
 
 ### Added
 
-- Placement-lease fencing on the model node, for Ymir: `fence::Fence`, `fence::FenceGuard` and `fence::FenceRefusal` (stale or missing fence).
-- node/1 `LoadFenced` and `UnloadFenced` with `NodeClient::load_fenced` and `unload_fenced`; a stale term is refused and the model is left as it is.
-- `NodeService::with_fence_guard`, `with_fence_file` and `with_fence_required`; capability records report `fencing`. Unfenced `Load` and `Unload` work as before, and nodes before 0.4.11 refuse the fenced commands.
+- Placement-lease fencing on the model node: `fence::Fence`, `FenceGuard` and `FenceRefusal`, with saved bytes interchangeable with `weirdnet_sync::FenceGuard`.
+- node/1 `Command::LoadFenced` and `UnloadFenced`, `NodeClient::load_fenced` and `unload_fenced`; a node refuses an older lease term and leaves the model as it is.
+- `NodeService::with_fence_guard`, `with_fence_file`, `with_fence_required` and `fence_guard`; `Capability::fencing` and `fence_required`.
+
+### Notes
+
+- Unfenced `Load`/`Unload` are unchanged on the wire; nodes before 0.4.11 fail fenced commands instead of running them unfenced.
 
 ## [0.4.10] - 2026-11-27
 
