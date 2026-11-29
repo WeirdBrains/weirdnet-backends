@@ -2,6 +2,12 @@
 
 Running log for [weirdnet-backends](https://github.com/WeirdBrains/weirdnet-backends), newest first. Shared rules: the collective `AGENTS.md` and this repo's [AGENTS.md](AGENTS.md).
 
+## 2026-11-29: released 0.4.13 (keep-warm countdown in ModelStatus)
+
+What changed: `ModelStatus::keep_warm_secs` (the model's `idle_ttl`) and `ModelStatus::unload_in_secs` (a ready model with nothing in flight: seconds before `reap_idle` stops it), both skipped when unset. For Ymir 0.25.0's keep-warm display (`ymirctl status`). Branch `keep-warm-status` (145878f), merged `--no-ff` in `0bd4f4f` (CI 46278502949 green), then `scripts/weirdnet_release.py --patch`: release commit [`d885cbb`](https://github.com/WeirdBrains/weirdnet-backends/commit/d885cbb), tag [`v0.4.13`](https://github.com/WeirdBrains/weirdnet-backends/tree/v0.4.13), [crates.io](https://crates.io/crates/weirdnet-backends/0.4.13), [GitHub release](https://github.com/WeirdBrains/weirdnet-backends/releases/tag/v0.4.13).
+
+Next: Ymir 0.25.0 pins 0.4.13.
+
 ## 2026-11-29: released 0.4.12 (vLLM video models take images; Qwen-VL image cost)
 
 What changed: a vLLM model marked `video` is published with `vision = true`, and the image cost of Qwen-VL models served from a Hugging Face directory is read from `preprocessor_config.json` (`image_patch` = patch × merge, `image_tokens` = max_pixels / patch², `--mm-processor-kwargs` `max_pixels` wins), at load and from the directory before the first load. Found in the Bragi/Ymir video run: qwen3-vl-8b on vLLM had `vision = false` and no image cost, so Bragi refused to attach video. Branch `vllm-vl-image-cost` ([`a3be518`](https://github.com/WeirdBrains/weirdnet-backends/commit/a3be518)), merged `--no-ff` in `cf4ee48` (CI 46275778414 green), then `scripts/weirdnet_release.py --patch`: release commit [`22acf1a`](https://github.com/WeirdBrains/weirdnet-backends/commit/22acf1a), tag [`v0.4.12`](https://github.com/WeirdBrains/weirdnet-backends/tree/v0.4.12), [crates.io](https://crates.io/crates/weirdnet-backends/0.4.12), [GitHub release](https://github.com/WeirdBrains/weirdnet-backends/releases/tag/v0.4.12).
