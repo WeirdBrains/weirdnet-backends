@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.12] - 2026-11-29
+
 ### Fixed
 
 - A vLLM model marked `video` now takes images too (`Capabilities::vision`, catalog/1 `inputs.vision`): it reads video as frames and single images the same way. Before, a video model such as Qwen3-VL on vLLM was published with `vision = false` and no image cost, so clients that size frames by the image cost (Bragi) refused to attach video.
