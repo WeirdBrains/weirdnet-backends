@@ -103,16 +103,23 @@ fn swap_groups_and_idle_unload() {
         let mut b = launch("b", EngineKind::Llamacpp);
         b.swap_group = Some("gpu".into());
         let mut idle = launch("idle", EngineKind::Llamacpp);
-        idle.idle_ttl = Some(Duration::from_millis(200));
+        idle.idle_ttl = Some(Duration::from_millis(1500));
         let sup = supervisor(vec![a, b, idle]);
         let mut events = sup.subscribe();
         sup.load("a").await.unwrap();
         sup.load("b").await.unwrap();
         assert_eq!((sup.state("a"), sup.state("b")), (Some(ModelState::Unloaded), Some(ModelState::Ready)), "one model per swap group");
 
+        let row = |id: &str| sup.status().into_iter().find(|r| r.id == id).unwrap();
+        assert_eq!((row("idle").keep_warm_secs, row("idle").unload_in_secs), (Some(1), None), "not loaded: no countdown");
+        assert_eq!(row("a").keep_warm_secs, None, "kept loaded");
         sup.load("idle").await.unwrap();
-        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert_eq!(row("idle").unload_in_secs, Some(2), "ready and idle: the time left, rounded up");
+        assert!(sup.reap_idle().await.is_empty(), "inside its window");
+        tokio::time::sleep(Duration::from_millis(1700)).await;
+        assert_eq!(row("idle").unload_in_secs, Some(0));
         assert_eq!(sup.reap_idle().await, vec!["idle".to_string()]);
+        assert_eq!(row("idle").unload_in_secs, None);
         assert_eq!(sup.state("idle"), Some(ModelState::Unloaded));
         let mut seen = Vec::new();
         while let Ok(e) = events.try_recv() {

@@ -183,6 +183,15 @@ pub struct ModelStatus {
     /// records from nodes before 0.4.10. Since 0.4.10.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub speech: Option<SpeechProfile>,
+    /// How long the model stays loaded after its last request finishes
+    /// ([`ModelLaunch::idle_ttl`]), in seconds; `None` when it stays loaded. Since 0.4.13.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_warm_secs: Option<u64>,
+    /// For a ready model with nothing in flight and a [`keep_warm_secs`](Self::keep_warm_secs):
+    /// the seconds left before the idle reaper ([`Supervisor::reap_idle`]) stops its engine.
+    /// `None` otherwise (unloaded, loading, busy, or kept loaded). Since 0.4.13.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unload_in_secs: Option<u64>,
 }
 
 impl ModelStatus {
@@ -619,11 +628,12 @@ impl Supervisor {
     /// One row per model, and one per adapter (with [`ModelStatus::base`] set, the base's engine,
     /// capabilities and state; `Unloaded` while the base runs without it).
     pub fn status(&self) -> Vec<ModelStatus> {
+        let now = self.now_ms();
         let mut out: Vec<ModelStatus> = self
             .slots()
             .values()
             .flat_map(|s| {
-                let row = Self::row(s);
+                let row = Self::row(s, now);
                 let adapters: Vec<ModelStatus> = s
                     .launch
                     .adapters
@@ -647,7 +657,12 @@ impl Supervisor {
         out
     }
 
-    fn row(s: &Slot) -> ModelStatus {
+    fn row(s: &Slot, now_ms: u64) -> ModelStatus {
+        let in_flight = s.in_flight.load(Ordering::SeqCst);
+        let unload_in_secs = s.launch.idle_ttl.filter(|_| s.state == ModelState::Ready && in_flight == 0).map(|ttl| {
+            let idle = now_ms.saturating_sub(s.last_used.load(Ordering::SeqCst));
+            (ttl.as_millis() as u64).saturating_sub(idle).div_ceil(1000)
+        });
         ModelStatus {
             id: s.launch.id.clone(),
             engine: s.launch.engine,
@@ -666,6 +681,8 @@ impl Supervisor {
             base: None,
             context_tokens: s.measured.as_ref().and_then(|r| r.limits.context_tokens),
             speech: s.speech().and_then(Result::ok),
+            keep_warm_secs: s.launch.idle_ttl.map(|t| t.as_secs()),
+            unload_in_secs,
         }
     }
 
