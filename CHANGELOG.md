@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- `NodeService::group_lost(group)`: a group whose processes on this node stopped by themselves leaves the record's
+  `groups` at once (a fresh record goes to subscribers), so the inference node that started it can take the other
+  members down. The application's `GroupWorkers` calls it.
+
 ## [0.4.13] - 2026-11-29
 
 ### Added

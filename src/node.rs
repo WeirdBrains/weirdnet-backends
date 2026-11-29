@@ -656,6 +656,24 @@ impl NodeService {
         self.touch();
     }
 
+    /// A group's processes on this node stopped by themselves (a Ray worker or `rpc-server`
+    /// crashed): it leaves the record's `groups` at once, so the inference node that started the
+    /// group sees the loss on its next record and takes the other members down. `false` when this
+    /// node was not in the group. The application's [`GroupWorkers`] calls it after cleaning up
+    /// what was left of its part. Since 0.4.14.
+    pub fn group_lost(&self, group: &str) -> bool {
+        let gone = {
+            let mut groups = self.groups.lock().unwrap_or_else(|e| e.into_inner());
+            let before = groups.len();
+            groups.retain(|g| g != group);
+            groups.len() != before
+        };
+        if gone {
+            self.touch();
+        }
+        gone
+    }
+
     /// Something in the record changed: subscribers get a fresh one.
     pub fn touch(&self) {
         self.changed.send_modify(|v| *v += 1);
