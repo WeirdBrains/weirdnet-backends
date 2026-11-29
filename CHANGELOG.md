@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.13] - 2026-11-29
+
 ### Added
 
 - `ModelStatus::keep_warm_secs` (the model's `idle_ttl`) and `ModelStatus::unload_in_secs` (for a ready model with nothing in flight: the seconds left before `Supervisor::reap_idle` stops its engine), so a node can show how long an idle model stays warm. Both are left out of records when unset; older readers ignore them.
