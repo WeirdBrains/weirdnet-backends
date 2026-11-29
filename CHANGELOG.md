@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A vLLM model marked `video` now takes images too (`Capabilities::vision`, catalog/1 `inputs.vision`): it reads video as frames and single images the same way. Before, a video model such as Qwen3-VL on vLLM was published with `vision = false` and no image cost, so clients that size frames by the image cost (Bragi) refused to attach video.
+
+### Added
+
+- Image cost for vLLM models served from a Hugging Face directory with a Qwen-VL image processor (`preprocessor_config.json` with `image_processor_type` `Qwen2VLImageProcessor` or `Qwen2VLImageProcessorFast`: Qwen2-VL, Qwen2.5-VL, Qwen3-VL): `image_patch` = `patch_size * merge_size` and `image_tokens` = `max_pixels / image_patch²` (vLLM's `--mm-processor-kwargs` `max_pixels` when set; else `max_pixels`, or the fast processor's `size.longest_edge`, a pixel count). Measured at load and read again from the directory before the first load (`Supervisor::set_limits_store`). A video frame costs at most what an image of its size does. Other processors stay unknown.
+
 ## [0.4.11] - 2026-11-28
 
 ### Added

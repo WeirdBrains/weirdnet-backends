@@ -762,6 +762,10 @@ impl ModelLaunch {
     /// Since 0.4.10: a model marked [`video`](ModelLaunch::video) reads video on vLLM (nowhere
     /// else); a model with the [`speak`](ModelLaunch::speak) role speaks and does nothing else,
     /// on llama.cpp with its projector or on vLLM-Omni (elsewhere it serves nothing).
+    ///
+    /// Since 0.4.12: a vLLM model marked `video` takes images too (it reads video as frames, and
+    /// such models read single images the same way), so its image cost, measured at load for
+    /// Qwen-VL processors, is published with it.
     pub fn capabilities(&self) -> Capabilities {
         let own = if self.embedding {
             Capabilities::embeddings()
@@ -776,7 +780,8 @@ impl ModelLaunch {
             let media = self.engine == EngineKind::Llamacpp && self.has_projector();
             let transcribe = self.transcribe && (media || self.engine == EngineKind::Vllm);
             let video = self.video && self.engine == EngineKind::Vllm;
-            Capabilities::text().with_vision(media).with_audio(media).with_transcribe(transcribe).with_video(video)
+            // A model that reads video reads its frames as images: it takes images too.
+            Capabilities::text().with_vision(media || video).with_audio(media).with_transcribe(transcribe).with_video(video)
         };
         own.with_limits(self.limits).intersect(self.engine.capabilities())
     }
@@ -1179,8 +1184,8 @@ pub(crate) mod tests {
         assert!(!vl.capabilities().video);
         let vl = vl.with_video(true);
         let caps = vl.capabilities();
-        assert!(caps.video && caps.chat && !caps.vision);
-        assert_eq!(caps.inputs(), Modalities::TEXT.with_video(true));
+        assert!(caps.video && caps.chat && caps.vision, "a video model takes images too");
+        assert_eq!(caps.inputs(), Modalities::new(true, false).with_video(true));
         assert_eq!(caps.lacking(Modalities::VIDEO), None);
         assert_eq!(Capabilities::text().lacking(Modalities::VIDEO), Some("video"));
         assert!(!ModelLaunch::new("g", EngineKind::Llamacpp, "/m/g.gguf").with_mmproj("/m/p.gguf").with_video(true).capabilities().video);

@@ -886,7 +886,7 @@ fn native_video_reaches_vllm_and_is_refused_elsewhere() {
             assert!(!row(id).capabilities.unwrap().video, "{id}");
         }
         let entry = row("vl").catalog_model(CatalogState::Loadable);
-        assert_eq!((entry.purpose, entry.inputs), (Purpose::Chat, Modalities::TEXT.with_video(true)));
+        assert_eq!((entry.purpose, entry.inputs), (Purpose::Chat, Modalities::new(true, false).with_video(true)));
         assert_eq!(
             (entry.limits.video_max_bytes, entry.limits.video_max_seconds, entry.limits.video_frames_per_minute),
             (Some(4096), Some(60), Some(120))
