@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.14] - 2026-11-29
+
 ### Added
 
 - `NodeService::group_lost(group)`: a group whose processes on this node stopped by themselves leaves the record's
