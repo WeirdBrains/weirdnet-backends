@@ -2,6 +2,14 @@
 
 Running log for [weirdnet-backends](https://github.com/WeirdBrains/weirdnet-backends), newest first. Shared rules: the collective `AGENTS.md` and this repo's [AGENTS.md](AGENTS.md).
 
+## 2026-11-29: released 0.4.12 (vLLM video models take images; Qwen-VL image cost)
+
+What changed: a vLLM model marked `video` is published with `vision = true`, and the image cost of Qwen-VL models served from a Hugging Face directory is read from `preprocessor_config.json` (`image_patch` = patch × merge, `image_tokens` = max_pixels / patch², `--mm-processor-kwargs` `max_pixels` wins), at load and from the directory before the first load. Found in the Bragi/Ymir video run: qwen3-vl-8b on vLLM had `vision = false` and no image cost, so Bragi refused to attach video. Branch `vllm-vl-image-cost` ([`a3be518`](https://github.com/WeirdBrains/weirdnet-backends/commit/a3be518)), merged `--no-ff` in `cf4ee48` (CI 46275778414 green), then `scripts/weirdnet_release.py --patch`: release commit [`22acf1a`](https://github.com/WeirdBrains/weirdnet-backends/commit/22acf1a), tag [`v0.4.12`](https://github.com/WeirdBrains/weirdnet-backends/tree/v0.4.12), [crates.io](https://crates.io/crates/weirdnet-backends/0.4.12), [GitHub release](https://github.com/WeirdBrains/weirdnet-backends/releases/tag/v0.4.12).
+
+Checks run: unit tests (`a_qwen_vl_model_on_vllm_reports_its_image_cost`, the video capability test now expects vision), the release script's checks, CI on the merge. Not tested: a live vLLM load (the figures come from the processor file, checked against Qwen3-VL-8B-Instruct's and Qwen2.5-VL-7B's published configs).
+
+Next: Ymir 0.25.0 pins 0.4.12. The site's backends page still shows 0.4.11.
+
 ## 2026-11-28: released 0.4.11 (placement-lease fencing)
 
 What changed: the 0.4.11 notes in [CHANGELOG.md](CHANGELOG.md) cut down to summary-level bullets (branch `release-notes-0.4.11`, commit [`0688fc1`](https://github.com/WeirdBrains/weirdnet-backends/commit/0688fc1f78c5f5197f2fe91e5d3268f87ed10232), merged with `--no-ff` in [`10fb21d`](https://github.com/WeirdBrains/weirdnet-backends/commit/10fb21dec1197e63ef1193689e71c7da9f26f36a), CI green), then `scripts/weirdnet_release.py cut --patch` from `10fb21d`. Release commit [`49c9be2`](https://github.com/WeirdBrains/weirdnet-backends/commit/49c9be2671d6bd2c85915f35ee9c6392793f8b9b) (CI green), tag [`v0.4.11`](https://github.com/WeirdBrains/weirdnet-backends/tree/v0.4.11), published by the same run on [crates.io](https://crates.io/crates/weirdnet-backends/0.4.11) ([docs.rs](https://docs.rs/weirdnet-backends/0.4.11)), and a [GitHub release](https://github.com/WeirdBrains/weirdnet-backends/releases/tag/v0.4.11) with the changelog notes (the first GitHub release for this crate; earlier versions have tags only). The site's [backends page](https://net.weirdbrains.com/crates/backends) shows 0.4.11.
