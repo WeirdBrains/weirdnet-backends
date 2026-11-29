@@ -179,6 +179,14 @@ fn node1_round_trip() {
         client.group_down(&peer, "big").await.unwrap();
         until(&mut sub, |c| c.groups.is_empty()).await;
         assert_eq!(*workers.calls.lock().unwrap(), ["up big true leader=rpc-server", "down big"]);
+        // A group whose processes stopped by themselves leaves the record at once.
+        let plan = GroupPlan::new("big", peer.clone()).with_worker("rpc-server").with_link("10.0.0.2:50052");
+        client.group_up(&peer, plan).await.unwrap();
+        until(&mut sub, |c| c.groups == ["big"]).await;
+        assert!(service.group_lost("big"));
+        until(&mut sub, |c| c.groups.is_empty()).await;
+        assert!(!service.group_lost("big"), "already gone");
+        workers.calls.lock().unwrap().clear();
 
         // Drain: no new requests or loads; then back.
         client.load(&peer, "chat", false).await.unwrap();
