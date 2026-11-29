@@ -61,19 +61,58 @@ pub(crate) fn measure(launch: &ModelLaunch, engine_args: &[String], context: Opt
             }
         })
         .flatten();
+    let vision = (launch.engine == EngineKind::Vllm && !launch.embedding).then(|| vllm_vision(launch, engine_args)).flatten();
     let mut record = match from_files {
         Some(r) => r.with_engine(launch.engine.name()),
+        None if vision.is_some() => {
+            let base = context.map_or_else(ModelLimits::new, |c| ModelLimits::new().with_context_tokens(c));
+            LimitsRecord::new(base, LimitSource::Measured).with_engine(launch.engine.name()).stamped()
+        }
         None => {
             let ctx = context?;
             LimitsRecord::new(ModelLimits::new().with_context_tokens(ctx), LimitSource::Measured).with_engine(launch.engine.name()).stamped()
         }
     };
+    if let Some(v) = vision {
+        record.limits = v.or(record.limits);
+    }
     if let Some(n) = image_max_tokens(launch, engine_args)
         && record.limits.image_patch.is_some()
     {
         record.limits = ModelLimits::new().with_image_tokens(n).or(record.limits);
     }
     Some(record)
+}
+
+/// The image cost of a vLLM model served from a Hugging Face directory whose image processor is
+/// Qwen-VL's (Qwen2-VL, Qwen2.5-VL, Qwen3-VL): one token per `patch_size * merge_size` square
+/// ([`image_patch`](ModelLimits::image_patch)), and at most `max_pixels / patch^2` tokens per
+/// image ([`image_tokens`](ModelLimits::image_tokens)), `max_pixels` from vLLM's
+/// `--mm-processor-kwargs` when it sets one, else `preprocessor_config.json` (`max_pixels`, or
+/// the fast processor's `size.longest_edge`, which is a pixel count there). A video frame costs
+/// at most what an image of its size does (these models merge two frames into one, so about
+/// half). `None` for any other processor or source: nothing is guessed. Blocking.
+pub(crate) fn vllm_vision(launch: &ModelLaunch, engine_args: &[String]) -> Option<ModelLimits> {
+    let dir = Path::new(&launch.source);
+    let cfg: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join("preprocessor_config.json")).ok()?).ok()?;
+    qwen_vl_cost(&cfg, flag(&[engine_args, &launch.extra_args], &["--mm-processor-kwargs"]).as_deref())
+}
+
+fn qwen_vl_cost(cfg: &serde_json::Value, kwargs: Option<&str>) -> Option<ModelLimits> {
+    let kind = cfg.get("image_processor_type").and_then(|v| v.as_str()).unwrap_or_default();
+    if !kind.starts_with("Qwen2VLImageProcessor") {
+        return None;
+    }
+    let num = |v: Option<&serde_json::Value>| v.and_then(serde_json::Value::as_u64).filter(|n| *n > 0);
+    let patch = num(cfg.get("patch_size"))?;
+    let unit = patch * num(cfg.get("merge_size")).unwrap_or(1);
+    let configured = num(cfg.get("max_pixels"))
+        .or_else(|| num(cfg.get("size").and_then(|s| s.get("max_pixels"))))
+        .or_else(|| num(cfg.get("size").and_then(|s| s.get("longest_edge"))))?;
+    let overridden = kwargs.and_then(|k| serde_json::from_str::<serde_json::Value>(k).ok()).and_then(|k| num(k.get("max_pixels")));
+    let max_pixels = overridden.unwrap_or(configured);
+    let tokens = u32::try_from(max_pixels / (unit * unit)).ok().filter(|t| *t > 0)?;
+    Some(ModelLimits::new().with_image_patch(u32::try_from(unit).ok()?).with_image_tokens(tokens))
 }
 
 fn same_file(a: &Path, b: &Path) -> bool {
@@ -104,7 +143,14 @@ pub(crate) fn keep(store: &ModelStore, launch: &ModelLaunch, record: &LimitsReco
 
 /// The record `store` keeps for `launch`'s files, if current and taken with the projector the
 /// launch has now, without its context (which belongs to the run that measured it). Blocking.
+///
+/// A vLLM model's image cost is read from its directory again instead (nothing is kept for it):
+/// it doesn't depend on a run.
 pub(crate) fn kept(store: &ModelStore, launch: &ModelLaunch, engine_args: &[String]) -> Option<LimitsRecord> {
+    if launch.engine == EngineKind::Vllm && !launch.embedding {
+        let v = vllm_vision(launch, engine_args)?;
+        return Some(LimitsRecord::new(v, LimitSource::Measured).with_engine(launch.engine.name()).stamped());
+    }
     if launch.engine != EngineKind::Llamacpp {
         return None;
     }
@@ -209,6 +255,35 @@ mod tests {
         assert!(measure(&missing, &[], None).is_none());
         let vllm = ModelLaunch::new("v", EngineKind::Vllm, model.to_string_lossy());
         assert_eq!(measure(&vllm, &[], Some(8192)).unwrap().limits, ModelLimits::new().with_context_tokens(8192));
+    }
+
+    #[test]
+    fn a_qwen_vl_model_on_vllm_reports_its_image_cost() {
+        let tmp = tempfile::tempdir().unwrap();
+        // Qwen3-VL-8B-Instruct's preprocessor_config.json (the fast processor: pixel counts in `size`).
+        let qwen3 = json!({"size": {"longest_edge": 16777216, "shortest_edge": 65536}, "patch_size": 16, "temporal_patch_size": 2,
+            "merge_size": 2, "processor_class": "Qwen3VLProcessor", "image_processor_type": "Qwen2VLImageProcessorFast"});
+        std::fs::write(tmp.path().join("preprocessor_config.json"), qwen3.to_string()).unwrap();
+        let mut l = ModelLaunch::new("qwen3-vl-8b", EngineKind::Vllm, tmp.path().to_string_lossy()).with_video(true);
+        let r = measure(&l, &[], Some(32768)).unwrap();
+        assert_eq!((r.limits.image_patch, r.limits.image_tokens, r.limits.context_tokens), (Some(32), Some(16384), Some(32768)));
+        assert_eq!((r.limits.max_images, r.limits.image_edge), (None, None), "never invented");
+        // vLLM's --mm-processor-kwargs caps it.
+        l.extra_args = args(&["--mm-processor-kwargs", r#"{"max_pixels": 1003520}"#]);
+        assert_eq!(measure(&l, &[], None).unwrap().limits.image_tokens, Some(980));
+        // Known before the first load too (read from the directory, not kept).
+        let store = ModelStore::new(tmp.path().join("store"));
+        let before = kept(&store, &l, &[]).unwrap();
+        assert_eq!((before.limits.image_tokens, before.limits.context_tokens), (Some(980), None));
+
+        // Qwen2.5-VL (the slow processor: `max_pixels`).
+        let q25 =
+            json!({"min_pixels": 3136, "max_pixels": 12845056, "patch_size": 14, "merge_size": 2, "image_processor_type": "Qwen2VLImageProcessor"});
+        assert_eq!(qwen_vl_cost(&q25, None), Some(ModelLimits::new().with_image_patch(28).with_image_tokens(16384)));
+        // Another processor, or no config: nothing.
+        assert_eq!(qwen_vl_cost(&json!({"image_processor_type": "SiglipImageProcessor", "patch_size": 14}), None), None);
+        let plain = ModelLaunch::new("p", EngineKind::Vllm, "/nowhere");
+        assert_eq!(measure(&plain, &[], Some(8192)).unwrap().limits, ModelLimits::new().with_context_tokens(8192));
     }
 
     #[test]
