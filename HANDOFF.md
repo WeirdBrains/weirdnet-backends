@@ -2,6 +2,15 @@
 
 Running log for [weirdnet-backends](https://github.com/WeirdBrains/weirdnet-backends), newest first. Shared rules: the collective `AGENTS.md` and this repo's [AGENTS.md](AGENTS.md).
 
+## 2026-11-29: release with the Rust weirdnet-release (helpers 0.5.0)
+
+- What changed: Releases now go through the Rust `weirdnet-release` from weirdnet-project-helpers 0.5.0. The crate source is vendored in `scripts/weirdnet-release/` with `weirdnet-vendor` and run with `scripts/weirdnet-release/run`. The Python `scripts/weirdnet_release.py` is gone, and `release.toml` pins `helpers = "0.5.0"`. Docs, comments and any CI now name the new command.
+- Commits: this change (see `git log`).
+- Checks: Before and after, run offline on the branch (no hooks, no crates.io): `validate` was identical (exit 0) and `--dry-run` was identical (exit 0) against the old Python script. `weirdnet-vendor --check` passes. `cargo metadata` shows the same workspace members, and Cargo.lock is untouched.
+- Not tested: CI on GitHub (not pushed yet), a real release.
+- Left: nothing for the release tool.
+- Next: push when Michael approves.
+
 ## 2026-11-29: released 0.4.14 (NodeService::group_lost)
 
 What changed: `NodeService::group_lost(group) -> bool` drops a group from the node's Capability record (and touches it) when a member's own group processes die, so a coordinator watching the record sees a remote Ray worker or vLLM die, not only a lost node. For Ymir 0.26.0's pooled models. Branch `group-lost`, merged `--no-ff` in `cee5d0e` (main CI 46294821877 green on rerun: the first attempt failed only in the "weirdnet-sync 0.7" job on the existing `tests/node.rs:405` fence-restart retry, "streams are accepted already", unrelated), then `scripts/weirdnet_release.py cut --patch` on alien-blue: release commit `737ffe9`, tag `v0.4.14`, published to crates.io.
