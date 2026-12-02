@@ -80,6 +80,27 @@ pub(crate) fn from_openai(v: &Value) -> Option<Transcript> {
     Some(t.with_segments(segments))
 }
 
+/// Whether a refusal (HTTP 400) says the server can't answer in `verbose_json`.
+pub(crate) fn refuses_verbose_json(message: &str) -> bool {
+    message.to_ascii_lowercase().contains("verbose_json")
+}
+
+/// A transcript read from a plain `json` answer (the text alone): the duration from a WAV clip's
+/// header and the language the request named, when the server didn't say. No segments.
+pub(crate) fn fill_plain(mut t: Transcript, request: &TranscribeRequest) -> Transcript {
+    if t.duration_ms.is_none()
+        && let Some(ms) = wav_duration_ms(&request.audio)
+    {
+        t = t.with_duration_ms(ms);
+    }
+    if t.language.is_none()
+        && let Some(lang) = request.language.as_deref().map(str::trim).filter(|l| !l.is_empty())
+    {
+        t = t.with_language(lang);
+    }
+    t
+}
+
 /// Token counts in an OpenAI-style `usage`, when it has them.
 pub(crate) fn usage(v: &Value) -> Option<Usage> {
     let p = v["usage"]["prompt_tokens"].as_u64().or(v["usage"]["input_tokens"].as_u64())?;
@@ -110,6 +131,24 @@ pub(crate) mod tests {
         out.extend((data as u32).to_le_bytes());
         out.extend(std::iter::repeat_n(0u8, data));
         out
+    }
+
+    #[test]
+    fn plain_json_answers_and_the_verbose_json_refusal() {
+        assert!(refuses_verbose_json("Unsupported response_format: verbose_json"));
+        assert!(refuses_verbose_json("The model does not support VERBOSE_JSON"));
+        assert!(!refuses_verbose_json("audio is too short"));
+        // `json` is the text alone.
+        let t = from_openai(&json!({"text": " hello ", "usage": {"type": "tokens", "input_tokens": 3}})).unwrap();
+        assert_eq!((t.text.as_str(), t.language.as_deref(), t.duration_ms, t.segments.len()), ("hello", None, None, 0));
+        let asked = TranscribeRequest::new(wav(1500), "wav").with_language(" fr ");
+        let t = fill_plain(t, &asked);
+        assert_eq!((t.language.as_deref(), t.duration_ms), (Some("fr"), Some(1500)));
+        // What the server did say stays; no clip header and no language leaves them unset.
+        let said = fill_plain(from_openai(&json!({"text": "x", "language": "de", "duration": 2.0})).unwrap(), &asked);
+        assert_eq!((said.language.as_deref(), said.duration_ms), (Some("de"), Some(2000)));
+        let bare = fill_plain(Transcript::new("x"), &TranscribeRequest::new(b"ID3 mp3".to_vec(), "mp3"));
+        assert_eq!((bare.language, bare.duration_ms), (None, None));
     }
 
     #[test]

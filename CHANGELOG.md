@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- `ModelLaunch::with_env` (one variable), `with_envs` (several), `ModelLaunch::env` (`LaunchEnv`) and `ModelLaunch::check_env`: extra environment variables for one model's engine process, such as `VLLM_USE_RUST_FRONTEND=0` for a single transcriber rather than the whole node. They are set on that launch's command only (llama.cpp, vLLM, vLLM-Omni and MLX-LM), the node's own API key variable can't be replaced, `Debug` shows the names and not the values, and a launch with none serializes as before. `Supervisor::add_model` and `load` refuse an invalid set.
+
+### Fixed
+
+- `Supervisor::transcribe` on vLLM: a server that answers HTTP 400 naming `verbose_json` (Qwen3-ASR) now gets one more request with `response_format=json`. The transcript then has no segments; its duration comes from a WAV clip's header and its language is the one asked for. A 400 that doesn't name `verbose_json`, and a request that never asked for timestamps, are not retried.
+
 ## [0.4.14] - 2026-11-29
 
 ### Added

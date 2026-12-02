@@ -56,7 +56,7 @@ pub mod sse;
 pub mod supervisor;
 mod transcribe;
 
-pub use engine::{Capabilities, EngineConfig, EngineKind, LoraAdapter, ModelLaunch, Wrap, find_in_path};
+pub use engine::{Capabilities, EngineConfig, EngineKind, LaunchEnv, LoraAdapter, ModelLaunch, Wrap, find_in_path};
 pub use fence::{Fence, FenceGuard, FenceRefusal};
 pub use host::{EngineModel, ModelHost, RAW_INFER_PROTOCOL, RawInferDialer, Speed};
 pub use openai::Target;

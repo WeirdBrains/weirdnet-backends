@@ -862,6 +862,74 @@ fn transcription_through_the_model_host() {
     })
 }
 
+/// A vLLM transcriber whose server refuses `verbose_json` is asked again with `json`, once; and a
+/// launch's own environment reaches its engine and no other.
+fn transcription_falls_back_to_json() {
+    common::block_on(async {
+        let tmp = tempfile::tempdir().unwrap();
+        let log = |name: &str| tmp.path().join(name);
+        let lines =
+            |name: &str| -> Vec<String> { std::fs::read_to_string(log(name)).map(|t| t.lines().map(str::to_string).collect()).unwrap_or_default() };
+        let env = |id: &str, refuse: &str, file: &str| {
+            launch(id, EngineKind::Vllm)
+                .with_transcribe(true)
+                .with_env("WEIRDNET_MOCK_REFUSE_FORMAT", refuse)
+                .with_env("WEIRDNET_MOCK_REQUEST_LOG", log(file).to_str().unwrap())
+        };
+        let sup = supervisor(vec![
+            env("qwen-asr", "verbose", "qwen.log"),
+            env("picky", "other", "picky.log"),
+            env("whisper", "never", "whisper.log"),
+            // No environment of its own: it must not see the others'.
+            launch("bare", EngineKind::Vllm).with_transcribe(true),
+        ]);
+        for id in ["qwen-asr", "picky", "whisper", "bare"] {
+            sup.load(id).await.unwrap();
+        }
+        let clip = wav(1500);
+        let ask = |id: &'static str, timestamps: bool| {
+            let sup = sup.clone();
+            let r = TranscribeRequest::new(clip.clone(), "wav").with_language("en").with_timestamps(timestamps);
+            async move { sup.transcribe(id, &r).await }
+        };
+
+        // A 400 naming verbose_json: one more request, with json. The text alone comes back,
+        // with the duration from the clip and the language asked for.
+        let (t, _) = ask("qwen-asr", true).await.unwrap();
+        assert_eq!(lines("qwen.log"), ["verbose_json", "json"]);
+        assert_eq!(t.text, format!("heard {} bytes", clip.len()));
+        assert!(t.segments.is_empty());
+        assert_eq!((t.language.as_deref(), t.duration_ms), (Some("en"), Some(1500)));
+
+        // A 400 that doesn't name it is the caller's error, not retried.
+        let e = ask("picky", true).await.unwrap_err();
+        assert!(matches!(&e, RemoteError::BadRequest { message } if message.contains("too short")), "{e:?}");
+        assert_eq!(lines("picky.log"), ["verbose_json"]);
+
+        // Success at once: one request, with its segments.
+        let (t, _) = ask("whisper", true).await.unwrap();
+        assert_eq!(lines("whisper.log"), ["verbose_json"]);
+        assert_eq!((t.segments.len(), t.duration_ms), (2, Some(2000)));
+
+        // Plain json was never refused, so there is nothing to retry (and a refusing server
+        // that is asked for json is fine).
+        let (t, _) = ask("qwen-asr", false).await.unwrap();
+        assert_eq!(lines("qwen.log"), ["verbose_json", "json", "json"]);
+        assert_eq!((t.segments.len(), t.duration_ms), (0, None), "the answer is as the server gave it");
+
+        // The environment is per launch: the bare one answers verbose_json and wrote no log.
+        let (t, _) = ask("bare", true).await.unwrap();
+        assert_eq!(t.segments.len(), 2);
+        assert!(std::env::var_os("WEIRDNET_MOCK_REFUSE_FORMAT").is_none(), "the node's own environment is untouched");
+        assert!(!log("bare.log").exists());
+
+        // The node's own key can't be replaced through a launch.
+        let e = sup.add_model(launch("sneaky", EngineKind::Vllm).with_env("VLLM_API_KEY", "x")).unwrap_err();
+        assert!(matches!(&e, RemoteError::BadRequest { message } if message.contains("VLLM_API_KEY")), "{e:?}");
+        sup.shutdown().await;
+    })
+}
+
 /// What the mock engine was sent, read back from the audio it answered with (its samples are
 /// the request body's JSON, after a 44-byte header for WAV).
 fn sent(audio: &[u8], wav: bool) -> serde_json::Value {
@@ -1097,6 +1165,7 @@ fn main() {
     common::main(&[
         ("measured_limits_reach_status_and_catalog", measured_limits_reach_status_and_catalog as fn()),
         ("transcription_through_the_model_host", transcription_through_the_model_host as fn()),
+        ("transcription_falls_back_to_json", transcription_falls_back_to_json as fn()),
         ("native_video_reaches_vllm_and_is_refused_elsewhere", native_video_reaches_vllm_and_is_refused_elsewhere as fn()),
         ("speech_through_the_model_host", speech_through_the_model_host as fn()),
         ("lora_adapters_on_a_base", lora_adapters_on_a_base as fn()),

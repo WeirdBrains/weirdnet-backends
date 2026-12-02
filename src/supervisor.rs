@@ -577,6 +577,7 @@ impl Supervisor {
         }
         launch.check_adapters().map_err(bad_request)?;
         launch.check_speech().map_err(bad_request)?;
+        launch.check_env().map_err(bad_request)?;
         let id = launch.id.clone();
         let ids = launch.served_ids();
         {
@@ -933,7 +934,7 @@ impl Supervisor {
         }
         // A failed engine may still have a process record; clear it.
         self.stop(id, false).await;
-        if let Err(why) = launch.check_speech() {
+        if let Err(why) = launch.check_speech().and_then(|()| launch.check_env()) {
             if let Some(s) = self.slots().get_mut(id) {
                 s.state = ModelState::Failed(why.clone());
             }
@@ -1551,6 +1552,35 @@ impl Supervisor {
         Ok(resp)
     }
 
+    /// One `/v1/audio/transcriptions` request: `verbose_json` with segment timestamps when
+    /// `verbose`, else plain `json`.
+    async fn send_transcription(
+        &self,
+        base: &str,
+        key: Option<&str>,
+        id: &str,
+        request: &TranscribeRequest,
+        format: &str,
+        verbose: bool,
+    ) -> Result<reqwest::Response, RemoteError> {
+        let file = reqwest::multipart::Part::bytes(request.audio.clone()).file_name(format!("audio.{format}"));
+        let mut form = reqwest::multipart::Form::new()
+            .part("file", file)
+            .text("model", id.to_string())
+            .text("temperature", "0")
+            .text("response_format", if verbose { "verbose_json" } else { "json" });
+        if verbose {
+            form = form.text("timestamp_granularities[]", "segment");
+        }
+        if let Some(l) = request.language.as_deref().map(str::trim).filter(|l| !l.is_empty()) {
+            form = form.text("language", l.to_string());
+        }
+        if let Some(p) = request.prompt.as_deref().filter(|p| !p.trim().is_empty()) {
+            form = form.text("prompt", p.to_string());
+        }
+        self.send(self.inner.http.post(format!("{base}/v1/audio/transcriptions")).multipart(form), key).await
+    }
+
     /// Transcribes `request.audio` with `id`, which must be ready and transcribe here
     /// ([`Capabilities::transcribe`]; otherwise `Unsupported`, so a pool tries elsewhere). Returns
     /// the transcript and the engine's token counts when it gives them.
@@ -1562,7 +1592,9 @@ impl Supervisor {
     ///   clip's header. llama-server takes WAV and MP3.
     /// - vLLM (Whisper and other transcription models): `/v1/audio/transcriptions`, with the
     ///   language and prompt, `verbose_json` (segments, language, duration) when timestamps are
-    ///   asked for.
+    ///   asked for. A server that answers HTTP 400 naming `verbose_json` (Qwen3-ASR) gets one
+    ///   more request with plain `json`: the transcript then has no segments, and its duration
+    ///   (from a WAV clip's header) and language (the one asked for) come from the request.
     pub async fn transcribe(&self, id: &str, request: &TranscribeRequest) -> Result<(Transcript, Option<Usage>), RemoteError> {
         let engine = self.engine_of(id)?;
         if !self.capabilities(id).is_some_and(|c| c.transcribe) {
@@ -1594,24 +1626,22 @@ impl Supervisor {
             EngineKind::Vllm => {
                 let (base, key, _guard) = self.target(id)?;
                 let format = request.format.trim().to_ascii_lowercase();
-                let file = reqwest::multipart::Part::bytes(request.audio.clone()).file_name(format!("audio.{format}"));
-                let mut form = reqwest::multipart::Form::new()
-                    .part("file", file)
-                    .text("model", id.to_string())
-                    .text("temperature", "0")
-                    .text("response_format", if request.timestamps { "verbose_json" } else { "json" });
-                if request.timestamps {
-                    form = form.text("timestamp_granularities[]", "segment");
-                }
-                if let Some(l) = request.language.as_deref().map(str::trim).filter(|l| !l.is_empty()) {
-                    form = form.text("language", l.to_string());
-                }
-                if let Some(p) = request.prompt.as_deref().filter(|p| !p.trim().is_empty()) {
-                    form = form.text("prompt", p.to_string());
-                }
-                let resp = self.send(self.inner.http.post(format!("{base}/v1/audio/transcriptions")).multipart(form), key.as_deref()).await?;
+                let timestamps = request.timestamps;
+                let first = self.send_transcription(&base, key.as_deref(), id, request, &format, timestamps).await;
+                let (resp, plain) = match first {
+                    // Some servers (Qwen3-ASR on vLLM) refuse `verbose_json`; ask for plain `json`
+                    // once. Any other refusal, and a request that never asked for it, is not retried.
+                    Err(RemoteError::BadRequest { message }) if timestamps && crate::transcribe::refuses_verbose_json(&message) => {
+                        tracing::info!(model = %id, "transcription server refused verbose_json; retrying with json");
+                        (self.send_transcription(&base, key.as_deref(), id, request, &format, false).await?, true)
+                    }
+                    other => (other?, false),
+                };
                 let v: Value = resp.json().await.map_err(|e| engine_error(format!("bad transcription response: {e}")))?;
-                let t = crate::transcribe::from_openai(&v).ok_or_else(|| engine_error("transcription response has no text"))?;
+                let mut t = crate::transcribe::from_openai(&v).ok_or_else(|| engine_error("transcription response has no text"))?;
+                if plain {
+                    t = crate::transcribe::fill_plain(t, request);
+                }
                 Ok((t, crate::transcribe::usage(&v)))
             }
             other => Err(RemoteError::Unsupported { message: format!("{id} runs on {}, which serves no transcription", other.name()) }),
