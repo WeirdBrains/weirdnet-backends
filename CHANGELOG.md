@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.15] - 2026-12-02
+
 ### Added
 
 - `ModelLaunch::with_env` (one variable), `with_envs` (several), `ModelLaunch::env` (`LaunchEnv`) and `ModelLaunch::check_env`: extra environment variables for one model's engine process, such as `VLLM_USE_RUST_FRONTEND=0` for a single transcriber rather than the whole node. They are set on that launch's command only (llama.cpp, vLLM, vLLM-Omni and MLX-LM), the node's own API key variable can't be replaced, `Debug` shows the names and not the values, and a launch with none serializes as before. `Supervisor::add_model` and `load` refuse an invalid set.
