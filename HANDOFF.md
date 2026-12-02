@@ -2,6 +2,19 @@
 
 Running log for [weirdnet-backends](https://github.com/WeirdBrains/weirdnet-backends), newest first. Shared rules: the collective `AGENTS.md` and this repo's [AGENTS.md](AGENTS.md).
 
+## 2026-12-02: transcribe json fallback and per-model environment (for 0.4.15)
+
+What changed, requested by the Ymir team for Qwen3-ASR (and Bragi's bridge, which doesn't go through Ymir):
+- `Supervisor::transcribe` on vLLM: a 400 whose message names `verbose_json` is retried once with `response_format=json` (no `timestamp_granularities`). The transcript is the text alone (no segments); `duration_ms` comes from a WAV clip's header and `language` from the request when the server says neither. Other 400s, other errors, and requests that didn't ask for timestamps are not retried. A first-time success still sends one request, and its result is unchanged. `Transcript` is `weirdnet-agent`'s type, untouched.
+- `ModelLaunch::with_env(name, value)` / `with_envs(iter)`, the `ModelLaunch::env` field (`LaunchEnv`, a name-to-value map with a `Debug` that shows names only) and `ModelLaunch::check_env`. `EngineConfig::command` sets them on that launch's command before the variables the node sets (the API key), for every engine. `ModelLaunch` is `#[non_exhaustive]`, so the new field is additive; the field is skipped when empty, so serialized launches are unchanged. `add_model` and the load path refuse an invalid name or value and `LLAMA_API_KEY` / `VLLM_API_KEY`.
+Commit SHA: see the commit that adds this entry.
+
+Checks run: `cargo fmt --check`; `cargo clippy --locked --all-targets -D warnings` (default and all features); `cargo test --locked` default, `--all-features` and `--no-default-features`; `cargo doc --no-deps --all-features` with `-D warnings`; `cargo semver-checks` against 0.4.14 (default and all features): no semver update required. New tests: `engine::tests` (`a_launch_carries_its_own_environment`: empty by default, reaches the command on every engine and no other launch's, serde and `Debug`; `launch_environment_checks`), `transcribe::tests` (the refusal match and the plain-json fill-in), `tests/adapters.rs` `transcription_falls_back_to_json` (mock vLLM that refuses `verbose_json` naming it: two requests, `verbose_json` then `json`; refusing without naming it: one request, error returned; success first time: one request; the variables reach only the launches that set them).
+
+Not tested: a real Qwen3-ASR server or a real `VLLM_USE_RUST_FRONTEND` effect (the mock engine records the request format and the environment it was started with); the weirdnet-sync 0.5 and 0.7 jobs locally (CI runs them); macOS.
+
+What's left and next: release 0.4.15, then the site's backends page; Ymir sets `with_env("VLLM_USE_RUST_FRONTEND", "0")` on the transcriber and bumps its pin.
+
 ## 2026-11-29: released 0.4.14 (NodeService::group_lost)
 
 What changed: `NodeService::group_lost(group) -> bool` drops a group from the node's Capability record (and touches it) when a member's own group processes die, so a coordinator watching the record sees a remote Ray worker or vLLM die, not only a lost node. For Ymir 0.26.0's pooled models. Branch `group-lost`, merged `--no-ff` in `cee5d0e` (main CI 46294821877 green on rerun: the first attempt failed only in the "weirdnet-sync 0.7" job on the existing `tests/node.rs:405` fence-restart retry, "streams are accepted already", unrelated), then `scripts/weirdnet_release.py cut --patch` on alien-blue: release commit `737ffe9`, tag `v0.4.14`, published to crates.io.

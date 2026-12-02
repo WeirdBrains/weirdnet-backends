@@ -361,6 +361,24 @@ async fn transcriptions(State(st): State<Arc<Mock>>, headers: HeaderMap, body: a
     let Some((_, file, audio)) = parts.iter().find(|p| p.0 == "file") else {
         return (StatusCode::BAD_REQUEST, axum::Json(json!({"error": {"message": "no file"}}))).into_response();
     };
+    // Each request's response_format is appended to the file `WEIRDNET_MOCK_REQUEST_LOG` names, and
+    // `WEIRDNET_MOCK_REFUSE_FORMAT` makes a `verbose_json` request an HTTP 400: `verbose` names the
+    // format in the message (as Qwen3-ASR's server does), `other` doesn't.
+    let format = field("response_format").unwrap_or_default();
+    if let Some(log) = std::env::var_os("WEIRDNET_MOCK_REQUEST_LOG") {
+        use std::io::Write;
+        writeln!(std::fs::OpenOptions::new().create(true).append(true).open(log).unwrap(), "{format}").unwrap();
+    }
+    if format == "verbose_json" {
+        match std::env::var("WEIRDNET_MOCK_REFUSE_FORMAT").as_deref() {
+            Ok("verbose") => {
+                let message = "Unsupported response_format: this model supports only json, text; verbose_json is not available";
+                return (StatusCode::BAD_REQUEST, axum::Json(json!({"error": {"message": message}}))).into_response();
+            }
+            Ok("other") => return (StatusCode::BAD_REQUEST, axum::Json(json!({"error": {"message": "audio is too short"}}))).into_response(),
+            _ => {}
+        }
+    }
     let mut text = format!("heard {} bytes", audio.len());
     if let Some(p) = field("prompt") {
         text.push_str(&format!(" about {p}"));

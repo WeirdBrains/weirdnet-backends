@@ -1,5 +1,6 @@
 //! How each engine is launched and probed.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -292,8 +293,14 @@ impl EngineConfig {
     ///
     /// MLX-LM takes no API key: the supervisor starts it on a private port and checks the key in
     /// a proxy on the advertised one, so `api_key` is not passed to it.
+    ///
+    /// The model's own [`ModelLaunch::env`] is set on this command only, before the variables the
+    /// node sets (the API key), which therefore win.
     pub fn command(&self, model: &ModelLaunch, port: u16, api_key: &str) -> Command {
         let mut cmd = Command::new(&self.program);
+        for (name, value) in model.env.iter() {
+            cmd.env(name, value);
+        }
         match self.kind {
             EngineKind::Llamacpp => {
                 cmd.args(["--model", &model.source, "--host", "127.0.0.1", "--port", &port.to_string(), "--alias", &model.id, "--no-webui"]);
@@ -476,6 +483,45 @@ pub struct ModelLaunch {
     /// Since 0.4.10.
     #[serde(default, skip_serializing_if = "SpeechProfile::is_unknown")]
     pub speech: SpeechProfile,
+    /// Extra environment variables for this model's engine process only (such as
+    /// `VLLM_USE_RUST_FRONTEND=0` for one transcriber rather than the whole node). They are set
+    /// when the engine starts and reach no other launch. The node's own API key variable is
+    /// refused ([`ModelLaunch::check_env`]). Empty by default; left out of serialized launches
+    /// when empty. Since 0.4.15.
+    #[serde(default, skip_serializing_if = "LaunchEnv::is_empty")]
+    pub env: LaunchEnv,
+}
+
+/// Environment variables for one engine process ([`ModelLaunch::env`]), by name. Values can be
+/// secrets (a Hub token), so `Debug` shows the names only. Since 0.4.15.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct LaunchEnv(BTreeMap<String, String>);
+
+impl LaunchEnv {
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// The value set for `name`.
+    pub fn get(&self, name: &str) -> Option<&str> {
+        self.0.get(name).map(String::as_str)
+    }
+
+    /// Every variable, by name.
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.0.iter().map(|(k, v)| (k.as_str(), v.as_str()))
+    }
+}
+
+impl std::fmt::Debug for LaunchEnv {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list().entries(self.0.keys()).finish()
+    }
 }
 
 /// A stock OpenAI-compatible server the node forwards to but doesn't own.
@@ -549,7 +595,41 @@ impl ModelLaunch {
             video: false,
             speak: false,
             speech: SpeechProfile::default(),
+            env: LaunchEnv::default(),
         }
+    }
+
+    /// Sets environment variable `name` for this model's engine process, replacing an earlier
+    /// value for the same name (see [`ModelLaunch::env`]); chain it for more. For example
+    /// `.with_env("VLLM_USE_RUST_FRONTEND", "0")` on one transcriber. Since 0.4.15.
+    pub fn with_env(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        self.env.0.insert(name.into(), value.into());
+        self
+    }
+
+    /// [`ModelLaunch::with_env`] for several variables at once. Since 0.4.15.
+    pub fn with_envs<K: Into<String>, V: Into<String>>(mut self, vars: impl IntoIterator<Item = (K, V)>) -> Self {
+        self.env.0.extend(vars.into_iter().map(|(k, v)| (k.into(), v.into())));
+        self
+    }
+
+    /// Whether [`ModelLaunch::env`] can be set on a process: names that are not empty and have no
+    /// `=` or NUL, no NUL in values, and not the engine's API key variable (`LLAMA_API_KEY`,
+    /// `VLLM_API_KEY`), which the node sets itself. Names only in the error, never values.
+    /// Since 0.4.15.
+    pub fn check_env(&self) -> Result<(), String> {
+        for (name, value) in self.env.iter() {
+            if name.is_empty() || name.contains(['=', '\0']) {
+                return Err(format!("{}: environment variable name {name:?} is not valid", self.id));
+            }
+            if value.contains('\0') {
+                return Err(format!("{}: the value of environment variable {name} has a NUL byte", self.id));
+            }
+            if matches!(name, "LLAMA_API_KEY" | "VLLM_API_KEY") {
+                return Err(format!("{}: {name} is set by the node and can't be overridden", self.id));
+            }
+        }
+        Ok(())
     }
 
     /// See [`ModelLaunch::video`]. Since 0.4.10.
@@ -985,6 +1065,67 @@ pub(crate) mod tests {
         assert!(w("http://10.0.0.2:8000").is_err());
         assert!(w("http://127.0.0.1.evil:8000").is_err());
         assert_eq!(Wrap { url: "http://127.0.0.1:8000/v1/".into(), api_key: None }.base(), "http://127.0.0.1:8000");
+    }
+
+    fn envs(cmd: &Command) -> Vec<(String, Option<String>)> {
+        cmd.as_std().get_envs().map(|(k, v)| (k.to_string_lossy().into_owned(), v.map(|v| v.to_string_lossy().into_owned()))).collect()
+    }
+
+    #[test]
+    fn a_launch_carries_its_own_environment() {
+        let plain = ModelLaunch::new("asr", EngineKind::Vllm, "Qwen/Qwen3-ASR-1.7B");
+        assert!(plain.env.is_empty());
+        assert_eq!(plain.clone().with_env("A", "1").env.len(), 1);
+        let set = envs(&EngineConfig::vllm("vllm").command(&plain, 9000, "k"));
+        assert_eq!(set, vec![("VLLM_API_KEY".to_string(), Some("k".to_string()))], "only what the node sets");
+        assert!(!serde_json::to_string(&plain).unwrap().contains("env"), "left out when empty");
+
+        let asr = plain.clone().with_env("VLLM_USE_RUST_FRONTEND", "0").with_envs([("HF_HUB_OFFLINE", "1"), ("VLLM_USE_RUST_FRONTEND", "no")]);
+        assert_eq!(asr.env.get("VLLM_USE_RUST_FRONTEND"), Some("no"), "a later value replaces an earlier one");
+        assert_eq!(asr.env.iter().collect::<Vec<_>>(), [("HF_HUB_OFFLINE", "1"), ("VLLM_USE_RUST_FRONTEND", "no")]);
+        let asr = asr.with_env("VLLM_USE_RUST_FRONTEND", "0");
+        for (engine, config) in [
+            (EngineKind::Vllm, EngineConfig::vllm("vllm")),
+            (EngineKind::VllmOmni, EngineConfig::vllm_omni("vllm")),
+            (EngineKind::Llamacpp, EngineConfig::llamacpp("llama-server")),
+            (EngineKind::Mlx, EngineConfig::mlx("mlx_lm.server")),
+        ] {
+            let mut m = asr.clone();
+            m.engine = engine;
+            let set = envs(&config.command(&m, 9000, "k"));
+            assert!(set.contains(&("VLLM_USE_RUST_FRONTEND".to_string(), Some("0".to_string()))), "{engine:?}: {set:?}");
+            assert!(set.contains(&("HF_HUB_OFFLINE".to_string(), Some("1".to_string()))), "{engine:?}");
+            // Another launch's command has none of it.
+            let other = envs(&config.command(&ModelLaunch::new("o", engine, "x"), 9000, "k"));
+            assert!(other.iter().all(|(k, _)| k != "VLLM_USE_RUST_FRONTEND" && k != "HF_HUB_OFFLINE"), "{engine:?}: {other:?}");
+        }
+
+        // It round-trips, and Debug names the variables without their values.
+        let back: ModelLaunch = serde_json::from_str(&serde_json::to_string(&asr).unwrap()).unwrap();
+        assert_eq!(back, asr);
+        let old: ModelLaunch = serde_json::from_str(&serde_json::to_string(&plain).unwrap()).unwrap();
+        assert!(old.env.is_empty());
+        let secret = plain.with_env("HF_TOKEN", "hf_secret_value");
+        let dbg = format!("{secret:?}");
+        assert!(dbg.contains("HF_TOKEN") && !dbg.contains("hf_secret_value"), "{dbg}");
+    }
+
+    #[test]
+    fn launch_environment_checks() {
+        let base = ModelLaunch::new("m", EngineKind::Vllm, "x");
+        assert!(base.check_env().is_ok());
+        assert!(base.clone().with_env("VLLM_USE_RUST_FRONTEND", "0").check_env().is_ok());
+        for name in ["", "A=B", "A\0B"] {
+            assert!(base.clone().with_env(name, "1").check_env().unwrap_err().contains("not valid"), "{name:?}");
+        }
+        assert!(base.clone().with_env("A", "x\0y").check_env().unwrap_err().contains("NUL"));
+        for key in ["LLAMA_API_KEY", "VLLM_API_KEY"] {
+            assert!(base.clone().with_env(key, "x").check_env().unwrap_err().contains("set by the node"), "{key}");
+        }
+        // The node's key wins even if it got past the check.
+        let cmd = EngineConfig::vllm("vllm").command(&base.clone().with_env("VLLM_API_KEY", "mine"), 1, "node");
+        let key = envs(&cmd).into_iter().rev().find(|(k, _)| k == "VLLM_API_KEY").unwrap();
+        assert_eq!(key.1.as_deref(), Some("node"));
     }
 
     #[test]

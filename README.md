@@ -38,7 +38,11 @@ the engines and serves them to inference nodes; what to load is always the calle
   with catalog/1 `Purpose::Transcribe`. `ModelHost` serves infer/2 `Transcribe`
   (`InferHost::open_transcribe`): `Supervisor::transcribe` sends llama.cpp a greedy chat request
   with the clip as a base64 `input_audio` part, and vLLM a `/v1/audio/transcriptions` request
-  (segments with timestamps when asked).
+  (segments with timestamps when asked; a server that refuses `verbose_json`, such as Qwen3-ASR, is
+  asked again once with plain `json`, so the transcript has no segments).
+- **Per-model environment** (since 0.4.15): `ModelLaunch::with_env("VLLM_USE_RUST_FRONTEND", "0")`
+  sets a variable on that model's engine process only (`with_envs` for several; `ModelLaunch::env`
+  reads them back). The node's own API key variable can't be replaced.
 - **Native video** (since 0.4.10): `ModelLaunch::with_video(true)` marks a vLLM model that reads
   whole clips (Qwen2.5-VL, Qwen3-VL; a wrapped mistral.rs server is declared as vLLM), which
   the engine can't report. `Capabilities::video` and `inputs().video` put it in catalog/1
