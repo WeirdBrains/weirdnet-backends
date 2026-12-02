@@ -2,6 +2,16 @@
 
 Running log for [weirdnet-backends](https://github.com/WeirdBrains/weirdnet-backends), newest first. Shared rules: the collective `AGENTS.md` and this repo's [AGENTS.md](AGENTS.md).
 
+## 2026-12-02: released 0.4.15 (transcribe json fallback, per-model environment)
+
+What changed: the entry below, released with `scripts/weirdnet_release.py cut --patch` from `10b23f0` (the `--no-ff` merge of branch `transcribe-json-env`, [`8723c34`](https://github.com/WeirdBrains/weirdnet-backends/commit/8723c34); main CI 46875990275 green on Linux and Windows). Release commit [`5bd85b1`](https://github.com/WeirdBrains/weirdnet-backends/commit/5bd85b1) (CI 46877267905 green), tag [`v0.4.15`](https://github.com/WeirdBrains/weirdnet-backends/tree/v0.4.15), published by the same run: [crates.io](https://crates.io/crates/weirdnet-backends/0.4.15), [docs.rs](https://docs.rs/weirdnet-backends/0.4.15). The site's [backends page](https://net.weirdbrains.com/crates/backends) shows 0.4.15.
+
+Release basis: additive 0.4.x patch release (`cargo semver-checks` against 0.4.14, default and all features: no semver update required; `ModelLaunch` is `#[non_exhaustive]`). The `weirdnet-model` requirement stays `0.5.5` (0.5.6 isn't needed).
+
+Checks run: the release script's checks and `cargo publish` verification, CI on the merge and the release commit; the rest is in the entry below.
+
+Next: Ymir sets `ModelLaunch::with_env("VLLM_USE_RUST_FRONTEND", "0")` on its Qwen3-ASR transcriber and pins `=0.4.15`; Bragi's bridge picks the fallback up with the new version.
+
 ## 2026-12-02: transcribe json fallback and per-model environment (for 0.4.15)
 
 What changed, requested by the Ymir team for Qwen3-ASR (and Bragi's bridge, which doesn't go through Ymir):
