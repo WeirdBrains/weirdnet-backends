@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.16] - 2026-12-06
+
 ### Changed
 
 - A speech request whose voice is `Voice::Stored` (weirdnet-agent 0.5.14: a voice the node holds) is refused with a 400 naming the model, as is a voice kind this version does not know. The node resolves a stored voice into a reference clip before the engine is called; before, an unresolved one was ignored and the engine spoke in its default voice. Needs `weirdnet-agent` 0.5.14.
