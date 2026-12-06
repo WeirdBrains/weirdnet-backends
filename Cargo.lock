@@ -4337,9 +4337,9 @@ dependencies = [
 
 [[package]]
 name = "weirdnet-agent"
-version = "0.5.11"
+version = "0.5.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f4570b4a0c4e44f89f8dbee73786a762899fe00870aa24b825f0a87701db3a3f"
+checksum = "625889da49765355cd63dfd6ff5c8ff4840c00f91fd260c8d76e6645912e5523"
 dependencies = [
  "async-trait",
  "base64 0.22.1",

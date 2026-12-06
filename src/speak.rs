@@ -105,28 +105,34 @@ struct Voices<'a> {
     clone: Option<(&'a [u8], &'a str, Option<&'a str>)>,
 }
 
-fn put<'a>(v: &mut Voices<'a>, voice: &'a Voice) {
+fn put<'a>(model: &str, v: &mut Voices<'a>, voice: &'a Voice) -> Result<(), RemoteError> {
     match voice {
         Voice::Preset { name } => v.preset = Some(name.trim()),
         Voice::Design { description } => v.design = Some(description.trim()),
         Voice::Clone { audio, format, text, .. } => {
             v.clone = Some((audio.as_slice(), format.as_str(), text.as_deref().map(str::trim).filter(|t| !t.is_empty())));
         }
-        _ => {}
+        // The node resolves a stored voice into a clip before the engine is called; an engine never
+        // speaks in another voice because one got here unresolved.
+        Voice::Stored { .. } => {
+            return Err(bad_request(format!("`{model}` was handed a stored voice the node had not resolved into a reference clip")));
+        }
+        _ => return Err(bad_request(format!("`{model}` does not know this kind of voice"))),
     }
+    Ok(())
 }
 
 fn voices<'a>(model: &str, request: &'a SpeakRequest) -> Result<Voices<'a>, RemoteError> {
     let mut v = Voices { preset: None, design: None, clone: None };
     if let Some(voice) = &request.voice {
-        put(&mut v, voice);
+        put(model, &mut v, voice)?;
     }
     for sv in &request.voices {
         let only_clone = matches!(sv.voice, Voice::Clone { .. }) && sv.speaker == 0 && !matches!(request.voice, Some(Voice::Clone { .. }));
         if !only_clone {
             return Err(bad_request(format!("`{model}` takes a per-speaker voice only as one cloned voice for speaker 0")));
         }
-        put(&mut v, &sv.voice);
+        put(model, &mut v, &sv.voice)?;
     }
     Ok(v)
 }
@@ -500,6 +506,19 @@ mod tests {
         // Raw input is llama.cpp's.
         let e = body(EngineKind::VllmOmni, "q", &SpeakRequest::raw("x"), &omni().with_raw(true), None).unwrap_err();
         assert!(e.to_string().contains("no raw input"), "{e:?}");
+    }
+
+    #[test]
+    fn an_unresolved_stored_voice_is_refused_not_spoken_in_another_voice() {
+        let profile = omni().with_clone(CloneMode::Audio);
+        let whole = SpeakRequest::text("hi").with_voice(Voice::stored("my-voice"));
+        // A per-speaker voice is only ever a clone for speaker 0, so a stored one is refused there.
+        let speaker = SpeakRequest::script(vec![ScriptTurn::new(0, "a")]).with_speaker_voice(0, Voice::stored("my-voice"));
+        for engine in [EngineKind::VllmOmni, EngineKind::Llamacpp] {
+            let e = body(engine, "b", &whole, &profile, None).unwrap_err();
+            assert!(matches!(&e, RemoteError::BadRequest { message } if message.contains("stored voice")), "{e:?}");
+            assert!(matches!(body(engine, "b", &speaker, &profile, None), Err(RemoteError::BadRequest { .. })));
+        }
     }
 
     #[test]
