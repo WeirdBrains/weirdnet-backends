@@ -10,7 +10,7 @@ Checks run: fmt, clippy `-D warnings` (all targets, all features), `cargo test -
 
 Not tested: a live engine.
 
-What's left and next: CI, then release 0.4.16.
+What's left and next: CI (the first run of [`ee991db`](https://github.com/WeirdBrains/weirdnet-backends/commit/ee991dbf7f3c22930368e3efdd96bffbbfcf84b2) failed once in the `weirdnet-sync` 0.5 job with a test exit 101 that did not reproduce in five local runs on that dependency set; rerun on this commit), then release 0.4.16.
 
 ## 2026-12-02: released 0.4.15 (transcribe json fallback, per-model environment)
 
