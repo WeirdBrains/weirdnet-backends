@@ -2,6 +2,16 @@
 
 Running log for [weirdnet-backends](https://github.com/WeirdBrains/weirdnet-backends), newest first. Shared rules: the collective `AGENTS.md` and this repo's [AGENTS.md](AGENTS.md).
 
+## 2026-12-06: refuse an unresolved stored voice (for the 0.4.16 release)
+
+What changed: a speech request whose voice is `Voice::Stored` ([weirdnet-agent 0.5.14](https://crates.io/crates/weirdnet-agent/0.5.14); [`1394f5b`](https://github.com/WeirdBrains/weirdnet-backends/commit/1394f5ba3c600260d428260d1aa6a937c8d4d02d)), or a voice kind this version does not know, is a 400 naming the model. The node resolves a stored voice into a clip before the engine is called; before, `speak::put` ignored the unknown voice and the engine spoke in its default voice. The `weirdnet-agent` requirement is now 0.5.14. No public API changed.
+
+Checks run: fmt, clippy `-D warnings` (all targets, all features), `cargo test --all-features` (81 unit tests, including the new stored-voice refusal on vLLM-Omni and llama.cpp, whole and per speaker), `cargo doc -D warnings`, `cargo semver-checks --all-features` (no semver update required).
+
+Not tested: a live engine.
+
+What's left and next: CI, then release 0.4.16.
+
 ## 2026-12-02: released 0.4.15 (transcribe json fallback, per-model environment)
 
 What changed: the entry below, released with `scripts/weirdnet_release.py cut --patch` from `10b23f0` (the `--no-ff` merge of branch `transcribe-json-env`, [`8723c34`](https://github.com/WeirdBrains/weirdnet-backends/commit/8723c34); main CI 46875990275 green on Linux and Windows). Release commit [`5bd85b1`](https://github.com/WeirdBrains/weirdnet-backends/commit/5bd85b1) (CI 46877267905 green), tag [`v0.4.15`](https://github.com/WeirdBrains/weirdnet-backends/tree/v0.4.15), published by the same run: [crates.io](https://crates.io/crates/weirdnet-backends/0.4.15), [docs.rs](https://docs.rs/weirdnet-backends/0.4.15). The site's [backends page](https://net.weirdbrains.com/crates/backends) shows 0.4.15.
