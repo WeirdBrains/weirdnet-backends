@@ -2,15 +2,17 @@
 
 Running log for [weirdnet-backends](https://github.com/WeirdBrains/weirdnet-backends), newest first. Shared rules: the collective `AGENTS.md` and this repo's [AGENTS.md](AGENTS.md).
 
-## 2026-12-06: refuse an unresolved stored voice (for the 0.4.16 release)
+## 2026-12-06: released 0.4.16 (refuse an unresolved stored voice)
 
-What changed: a speech request whose voice is `Voice::Stored` ([weirdnet-agent 0.5.14](https://crates.io/crates/weirdnet-agent/0.5.14); [`1394f5b`](https://github.com/WeirdBrains/weirdnet-backends/commit/1394f5ba3c600260d428260d1aa6a937c8d4d02d)), or a voice kind this version does not know, is a 400 naming the model. The node resolves a stored voice into a clip before the engine is called; before, `speak::put` ignored the unknown voice and the engine spoke in its default voice. The `weirdnet-agent` requirement is now 0.5.14. No public API changed.
+What changed: a speech request whose voice is `Voice::Stored` ([weirdnet-agent 0.5.14](https://crates.io/crates/weirdnet-agent/0.5.14)), or a voice kind this version does not know, is a 400 naming the model ([`1394f5b`](https://github.com/WeirdBrains/weirdnet-backends/commit/1394f5ba3c600260d428260d1aa6a937c8d4d02d)). The node resolves a stored voice into a clip before the engine is called; before, `speak::put` ignored the unknown voice and the engine spoke in its default voice. The `weirdnet-agent` requirement is now 0.5.14. No public API changed. Release commit [`2caf85e`](https://github.com/WeirdBrains/weirdnet-backends/commit/2caf85e7b2cb272729641b9c993da1040c1b3f6b) (main CI [47665403346](https://github.com/WeirdBrains/weirdnet-backends/actions/runs/47665403346) green on Linux and Windows), tag [`v0.4.16`](https://github.com/WeirdBrains/weirdnet-backends/tree/v0.4.16), on [crates.io](https://crates.io/crates/weirdnet-backends/0.4.16), docs on [docs.rs](https://docs.rs/weirdnet-backends/0.4.16), cut with `scripts/weirdnet_release.py cut --patch`.
 
-Checks run: fmt, clippy `-D warnings` (all targets, all features), `cargo test --all-features` (81 unit tests, including the new stored-voice refusal on vLLM-Omni and llama.cpp, whole and per speaker), `cargo doc -D warnings`, `cargo semver-checks --all-features` (no semver update required).
+Release basis: additive patch (`cargo semver-checks --all-features` against 0.4.15: 202 checks pass, no semver update required). Publishing needs no confirmation (m3talsmith: "Don't ask about publishing").
+
+Checks run: fmt, clippy `-D warnings` (all targets, all features), `cargo test --all-features` (81 unit tests, including the new stored-voice refusal on vLLM-Omni and llama.cpp, whole and per speaker), `cargo doc -D warnings`, `cargo semver-checks`, the release script's checks and `cargo publish` verification. The first CI run of `ee991db` failed once in the `weirdnet-sync` 0.5 job (test exit 101); it did not reproduce in five local runs on that dependency set, and the rerun on `6f670ed` was green.
 
 Not tested: a live engine.
 
-What's left and next: CI (the first run of [`ee991db`](https://github.com/WeirdBrains/weirdnet-backends/commit/ee991dbf7f3c22930368e3efdd96bffbbfcf84b2) failed once in the `weirdnet-sync` 0.5 job with a test exit 101 that did not reproduce in five local runs on that dependency set; rerun on this commit), then release 0.4.16.
+What's left and next: Ymir adopts weirdnet-agent 0.5.14, weirdnet-openai 0.2.6 and weirdnet-backends 0.4.16.
 
 ## 2026-12-02: released 0.4.15 (transcribe json fallback, per-model environment)
 
