@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-14
+
 ### Changed
 
 - Moves to weirdnet-agent 0.6, weirdnet-model 0.6, and (feature `node`) weirdnet-net 0.9 and weirdnet-sync 0.9. Their types in this crate's API are the new ones, so code that also depends on them needs those versions as well.

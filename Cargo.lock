@@ -4356,7 +4356,7 @@ dependencies = [
 
 [[package]]
 name = "weirdnet-backends"
-version = "0.4.16"
+version = "0.5.0"
 dependencies = [
  "async-trait",
  "axum",
