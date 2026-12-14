@@ -85,7 +85,7 @@ the engines and serves them to inference nodes; what to load is always the calle
   `add_model` and `remove_model` change the served models at run time, without a restart.
 - `ChunkDecoder` / `ToolCalls`: OpenAI server-sent events decoded into `Chunk`s (text,
   reasoning, tool-call fragments, finish reason and usage).
-- `ModelHost`: a [`weirdnet-agent`](https://crates.io/crates/weirdnet-agent) 0.5 `InferHost`
+- `ModelHost`: a [`weirdnet-agent`](https://crates.io/crates/weirdnet-agent) 0.6 `InferHost`
   serving **raw infer/2** from the supervisor's models. Cancel aborts the engine request;
   assistant prefixes continue (resume); draining refuses new requests.
 - Images and audio: `weirdnet-agent` 0.5 content parts (`image_url` with a `data:` URL,

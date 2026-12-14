@@ -2,6 +2,13 @@
 
 Running log for [weirdnet-backends](https://github.com/WeirdBrains/weirdnet-backends), newest first. Shared rules: the collective `AGENTS.md` and this repo's [AGENTS.md](AGENTS.md).
 
+## 2026-12-14: weirdnet-net 0.9 (release 0.5.0)
+
+- What changed: weirdnet-agent 0.5.14 → 0.6.0, weirdnet-model 0.5.5 → 0.6.0, weirdnet-net 0.8.0 → 0.9.0 and weirdnet-sync `>=0.5, <0.9` → 0.9.0; CI no longer tests against weirdnet-sync 0.5 and 0.7 (they run on weirdnet-net 0.8); the README names weirdnet-agent 0.6. No library code changes. Commit: the one that adds this entry.
+- Checks run: `cargo fmt --check`, `cargo clippy --locked --all-targets --all-features -- -D warnings`, `cargo test --locked --all-features` and `cargo test --locked`, against the published weirdnet-net 0.9 crates.
+- Not tested: live networks and devices.
+- What's left and next: release v0.5.0 with the release tool from this commit once CI is green, then update the version on the Weirdnet site.
+
 ## 2026-12-06: released 0.4.16 (refuse an unresolved stored voice)
 
 What changed: a speech request whose voice is `Voice::Stored` ([weirdnet-agent 0.5.14](https://crates.io/crates/weirdnet-agent/0.5.14)), or a voice kind this version does not know, is a 400 naming the model ([`1394f5b`](https://github.com/WeirdBrains/weirdnet-backends/commit/1394f5ba3c600260d428260d1aa6a937c8d4d02d)). The node resolves a stored voice into a clip before the engine is called; before, `speak::put` ignored the unknown voice and the engine spoke in its default voice. The `weirdnet-agent` requirement is now 0.5.14. No public API changed. Release commit [`2caf85e`](https://github.com/WeirdBrains/weirdnet-backends/commit/2caf85e7b2cb272729641b9c993da1040c1b3f6b) (main CI [47665403346](https://github.com/WeirdBrains/weirdnet-backends/actions/runs/47665403346) green on Linux and Windows), tag [`v0.4.16`](https://github.com/WeirdBrains/weirdnet-backends/tree/v0.4.16), on [crates.io](https://crates.io/crates/weirdnet-backends/0.4.16), docs on [docs.rs](https://docs.rs/weirdnet-backends/0.4.16), cut with `scripts/weirdnet_release.py cut --patch`.
