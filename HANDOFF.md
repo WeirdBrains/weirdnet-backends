@@ -2,6 +2,13 @@
 
 Running log for [weirdnet-backends](https://github.com/WeirdBrains/weirdnet-backends), newest first. Shared rules: the collective `AGENTS.md` and this repo's [AGENTS.md](AGENTS.md).
 
+## 2026-12-14: v0.5.0 released
+
+- What changed: released v0.5.0 with the release tool from [ced9d1c](https://github.com/WeirdBrains/weirdnet-backends/commit/ced9d1c137fef363163ee444501d8e65066d3333): release commit [1ed167c](https://github.com/WeirdBrains/weirdnet-backends/commit/1ed167c108de4f85a57e3b0d3f7781d59c7c1af9), tag [v0.5.0](https://github.com/WeirdBrains/weirdnet-backends/releases/tag/v0.5.0), on [crates.io](https://crates.io/crates/weirdnet-backends/0.5.0) and [docs.rs](https://docs.rs/weirdnet-backends/0.5.0).
+- Checks run: the release tool checks before the commit; CI on the release commit passed (CI run 49378645323).
+- Not tested: live networks and devices.
+- What's left and next: nothing for this release; the Weirdnet site lists v0.5.0.
+
 ## 2026-12-14: weirdnet-net 0.9 (release 0.5.0)
 
 - What changed: weirdnet-agent 0.5.14 → 0.6.0, weirdnet-model 0.5.5 → 0.6.0, weirdnet-net 0.8.0 → 0.9.0 and weirdnet-sync `>=0.5, <0.9` → 0.9.0; CI no longer tests against weirdnet-sync 0.5 and 0.7 (they run on weirdnet-net 0.8); the README names weirdnet-agent 0.6. No library code changes. Commit: the one that adds this entry.
